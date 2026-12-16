@@ -18,7 +18,6 @@ interface CapturedEvent {
   distinctId: string
   properties: Record<string, unknown>
   timestamp?: string
-  apiKey?: string
 }
 
 const capturedEvents: CapturedEvent[] = []
@@ -29,11 +28,6 @@ let server: Server | null = null
  */
 const obfuscateForLog = (body: Record<string, unknown>): string => {
   const safeBody = { ...body }
-
-  // Obfuscate API key
-  if (typeof safeBody.api_key === 'string') {
-    safeBody.api_key = safeBody.api_key.substring(0, 8) + '...'
-  }
 
   // Obfuscate batch events - just show event names and count
   if (Array.isArray(safeBody.batch)) {
@@ -48,22 +42,6 @@ const createMockServer = (): Express => {
   const app = express()
   app.use(express.json({ limit: '20mb' }))
 
-  // PostHog batch endpoint - receives multiple events
-  app.post('/batch', (req: Request, res: Response) => {
-    logger.trace({ body: obfuscateForLog(req.body) }, 'Received /batch request')
-    const batch = req.body.batch || []
-    for (const event of batch) {
-      capturedEvents.push({
-        event: event.event,
-        distinctId: event.distinct_id || event.distinctId,
-        properties: event.properties || {},
-        timestamp: event.timestamp,
-        apiKey: event.api_key || req.body.api_key,
-      })
-    }
-    res.json({ status: 1 })
-  })
-
   // PostHog v6 capture endpoint - receives batched events and expects a per-event result keyed by uuid
   app.post('/i/v1/analytics/events', (req: Request, res: Response) => {
     logger.trace({ body: obfuscateForLog(req.body) }, 'Received /i/v1/analytics/events request')
@@ -74,7 +52,6 @@ const createMockServer = (): Express => {
       properties?: Record<string, unknown>
       timestamp?: string
     }> = req.body.batch || []
-    const results: Record<string, { result: 'ok' }> = {}
     for (const event of batch) {
       capturedEvents.push({
         event: event.event,
@@ -82,28 +59,9 @@ const createMockServer = (): Express => {
         properties: event.properties || {},
         timestamp: event.timestamp,
       })
-      results[event.uuid] = { result: 'ok' }
     }
+    const results = Object.fromEntries(batch.map((event) => [event.uuid, { result: 'ok' }]))
     res.json({ results })
-  })
-
-  // PostHog capture endpoint - receives single event
-  app.post('/capture', (req: Request, res: Response) => {
-    logger.trace({ body: obfuscateForLog(req.body) }, 'Received /capture request')
-    const event = req.body
-    capturedEvents.push({
-      event: event.event,
-      distinctId: event.distinct_id || event.distinctId,
-      properties: event.properties || {},
-      timestamp: event.timestamp,
-      apiKey: event.api_key,
-    })
-    res.json({ status: 1 })
-  })
-
-  // PostHog capture via GET (used by some clients)
-  app.get('/capture', (_req: Request, res: Response) => {
-    res.json({ status: 1 })
   })
 
   // PostHog decide endpoint - required for feature flags
@@ -113,20 +71,6 @@ const createMockServer = (): Express => {
       featureFlagPayloads: {},
       errorsWhileComputingFlags: false,
     })
-  })
-
-  // PostHog e endpoint - used by JS client for events
-  app.post('/e', (req: Request, res: Response) => {
-    logger.trace({ body: obfuscateForLog(req.body) }, 'Received /e request')
-    const event = req.body
-    capturedEvents.push({
-      event: event.event,
-      distinctId: event.distinct_id || event.distinctId || event.$distinct_id,
-      properties: event.properties || {},
-      timestamp: event.timestamp,
-      apiKey: event.api_key,
-    })
-    res.json({ status: 1 })
   })
 
   // Test API: get all captured events

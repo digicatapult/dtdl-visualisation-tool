@@ -51,9 +51,10 @@ test.describe('PostHog Server-Side Events', () => {
 
       // Wait for search to process and event to flush
       await page
-        .waitForResponse((response) => response.url().includes('/test/events') || response.url().includes('/batch'), {
-          timeout: 5000,
-        })
+        .waitForResponse(
+          (response) => response.url().includes('/test/events') || response.url().includes('/i/v1/analytics/events'),
+          { timeout: 5000 }
+        )
         .catch(() => {}) // Event may have already been sent
 
       // Query mock server for new events
