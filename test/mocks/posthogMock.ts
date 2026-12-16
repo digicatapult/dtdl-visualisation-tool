@@ -64,6 +64,29 @@ const createMockServer = (): Express => {
     res.json({ status: 1 })
   })
 
+  // PostHog v6 capture endpoint - receives batched events and expects a per-event result keyed by uuid
+  app.post('/i/v1/analytics/events', (req: Request, res: Response) => {
+    logger.trace({ body: obfuscateForLog(req.body) }, 'Received /i/v1/analytics/events request')
+    const batch: Array<{
+      uuid: string
+      event: string
+      distinct_id: string
+      properties?: Record<string, unknown>
+      timestamp?: string
+    }> = req.body.batch || []
+    const results: Record<string, { result: 'ok' }> = {}
+    for (const event of batch) {
+      capturedEvents.push({
+        event: event.event,
+        distinctId: event.distinct_id,
+        properties: event.properties || {},
+        timestamp: event.timestamp,
+      })
+      results[event.uuid] = { result: 'ok' }
+    }
+    res.json({ results })
+  })
+
   // PostHog capture endpoint - receives single event
   app.post('/capture', (req: Request, res: Response) => {
     logger.trace({ body: obfuscateForLog(req.body) }, 'Received /capture request')
