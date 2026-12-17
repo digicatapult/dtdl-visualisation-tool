@@ -32,11 +32,6 @@ test.describe('PostHog Server-Side Events', () => {
   })
 
   test('should capture updateOntologyView event with searchTerm', async ({ page }) => {
-    // Record initial event count
-    const initialResponse = await fetch(`${POSTHOG_MOCK_URL}/test/events`)
-    const initialEvents = await initialResponse.json()
-    const initialCount = initialEvents.length
-
     // Navigate to the sample ontology
     await page.goto('http://localhost:3000/')
 
@@ -49,31 +44,20 @@ test.describe('PostHog Server-Side Events', () => {
       await searchInput.fill('Terminal')
       await searchInput.press('Enter')
 
-      // Wait for search to process and event to flush
-      await page
-        .waitForResponse(
-          (response) => response.url().includes('/test/events') || response.url().includes('/i/v1/analytics/events'),
-          { timeout: 5000 }
+      // The server SDK posts from the app container, so the browser never sees that request; poll the mock instead
+      await expect
+        .poll(
+          async () => {
+            const response = await fetch(`${POSTHOG_MOCK_URL}/test/events`)
+            const events = await response.json()
+            return events.some(
+              (e: { event: string; properties?: { searchTerm?: string } }) =>
+                e.event === 'updateOntologyView' && e.properties?.searchTerm === 'Terminal'
+            )
+          },
+          { timeout: 15000 }
         )
-        .catch(() => {}) // Event may have already been sent
-
-      // Query mock server for new events
-      const response = await fetch(`${POSTHOG_MOCK_URL}/test/events`)
-      const events = await response.json()
-
-      // Should have captured more events
-      expect(events.length).toBeGreaterThan(initialCount)
-
-      // Find event with searchTerm
-      const searchEvent = events.find(
-        (e: { event: string; properties?: { searchTerm?: string } }) =>
-          e.event === 'updateOntologyView' && e.properties?.searchTerm === 'Terminal'
-      )
-
-      expect(searchEvent).toBeDefined()
-      if (searchEvent) {
-        expect(searchEvent.properties.searchTerm).toBe('Terminal')
-      }
+        .toBe(true)
     }
   })
 
