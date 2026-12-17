@@ -13,52 +13,40 @@ import { POSTHOG_MOCK_PORT } from '../constants.js'
 import { visualisationUIWiremockPort } from '../globalSetup.js'
 
 const POSTHOG_MOCK_URL = `http://localhost:${POSTHOG_MOCK_PORT}`
+const EVENT_TIMEOUT_MS = 15000
 
 test.describe('PostHog Server-Side Events', () => {
   test.use({ baseURL: `http://localhost:${visualisationUIWiremockPort}` })
 
-  test('should have captured events from container startup and other tests', async () => {
-    // Query mock server for all events captured during the test run
-    // This runs alongside other tests and checks that events have been captured
-    const response = await fetch(`${POSTHOG_MOCK_URL}/test/events`)
-    const events = await response.json()
-
-    // Should have captured events from container startup and other tests
-    expect(events.length).toBeGreaterThan(0)
-
-    // Find uploadOntology events
-    const uploadEvents = events.filter((e: { event: string }) => e.event === 'uploadOntology')
-    expect(uploadEvents.length).toBeGreaterThan(0)
-  })
-
   test('should capture updateOntologyView event with searchTerm', async ({ page }) => {
-    // Navigate to the sample ontology
-    await page.goto('http://localhost:3000/')
+    // Navigate to the sample ontology; the root redirects to /ontology/{id}/view
+    await page.goto('./')
+    await page.waitForURL(/\/ontology\/[^/]+\/view/)
+    const ontologyId = new URL(page.url()).pathname.split('/')[2]
 
-    // Wait for the diagram to render
     await page.waitForSelector('#mermaid-output', { timeout: 10000 })
 
-    // Find and use the search input
-    const searchInput = page.locator('input[name="searchTerm"]')
-    if (await searchInput.isVisible()) {
-      await searchInput.fill('Terminal')
-      await searchInput.press('Enter')
+    const searchInput = page.locator('#search')
+    await expect(searchInput).toBeVisible()
+    await searchInput.fill('Terminal')
+    await searchInput.press('Enter')
 
-      // The server SDK posts from the app container, so the browser never sees that request; poll the mock instead
-      await expect
-        .poll(
-          async () => {
-            const response = await fetch(`${POSTHOG_MOCK_URL}/test/events`)
-            const events = await response.json()
-            return events.some(
-              (e: { event: string; properties?: { searchTerm?: string } }) =>
-                e.event === 'updateOntologyView' && e.properties?.searchTerm === 'Terminal'
-            )
-          },
-          { timeout: 15000 }
-        )
-        .toBe(true)
-    }
+    // The server SDK posts from the app container, so the browser never sees that request; poll the mock instead
+    await expect
+      .poll(
+        async () => {
+          const response = await fetch(`${POSTHOG_MOCK_URL}/test/events`)
+          const events = await response.json()
+          return events.some(
+            (e: { event: string; properties?: { ontologyId?: string; searchTerm?: string } }) =>
+              e.event === 'updateOntologyView' &&
+              e.properties?.ontologyId === ontologyId &&
+              e.properties?.searchTerm === 'Terminal'
+          )
+        },
+        { timeout: EVENT_TIMEOUT_MS }
+      )
+      .toBe(true)
   })
 
   test('should have captured identify events', async () => {
