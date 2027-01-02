@@ -1,6 +1,6 @@
 {
   "name": "dtdl-visualisation-tool",
-  "version": "0.9.202",
+  "version": "0.9.203",
   "description": "CLI tool for dtdl visualisation",
   "main": "build/index.js",
   "bin": {
@@ -70,7 +70,7 @@
     "jsdom": "^31.3.0",
     "knex": "^3.3.0",
     "lru-cache": "^11.6.8",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
